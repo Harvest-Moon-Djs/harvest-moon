@@ -30,9 +30,14 @@ const THEMES = {
     closingText: "Nos encantará ayudaros a crear una celebración inolvidable.",
   },
   eventos: {
-    cover: "eventos/portada-manos-arriba.jpg",
-    tiers: ["eventos/dj-mezclando.jpg", "eventos/bar-disco.jpg", "eventos/controladora.jpg"],
-    closing: "eventos/cierre-pista.jpg",
+    cover: "eventos/portada-azotea.jpg",
+    tiers: [
+      "eventos/brindis-amigas.jpg",
+      "eventos/cocteles-barra.jpg",
+      "eventos/brindis-cocteles.jpg",
+      "eventos/copa-sofa.jpg",
+    ],
+    closing: "eventos/cierre-terraza.jpg",
     tiersHeading: "Una fiesta a vuestro ritmo",
     closingTitle: "Hablemos de vuestro evento",
     closingText: "Nos encantará ayudaros a montar una fiesta que nadie quiera dejar.",
