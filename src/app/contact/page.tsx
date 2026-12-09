@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
 import { ContactForm } from "@/components/ContactForm";
 import { getPage, getSite } from "@/lib/content";
 
@@ -32,8 +33,7 @@ export default async function Contact({ searchParams }: PageProps<"/contact">) {
         </div>
         <address className="flex flex-col gap-3 text-lg not-italic text-muted-2 md:pt-2">
           <a href={`mailto:${site.email}`} className="font-semibold text-paper hover:text-accent">{site.email}</a>
-          <a href={`tel:${site.phone.replace(/\s/g, "")}`} className="hover:text-accent">{site.phone}</a>
-          <span>{site.address}</span>
+          <a href={`https://wa.me/${site.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-accent"><WhatsappLogo size={22} />WhatsApp</a>          <span>{site.address}</span>
         </address>
       </section>
     </>

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { InstagramLogo, SpotifyLogo } from "@phosphor-icons/react/dist/ssr";
+import { InstagramLogo, SpotifyLogo, WhatsappLogo } from "@phosphor-icons/react/dist/ssr";
 import { getSite } from "@/lib/content";
 import { Logo } from "./Logo";
 import { NAV } from "@/lib/nav";
@@ -22,6 +22,9 @@ export function Footer() {
             {s.spotify && (
               <a href={s.spotify} aria-label="Spotify" className="hover:text-accent"><SpotifyLogo size={24} /></a>
             )}
+            {s.phone && (
+              <a href={`https://wa.me/${s.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="hover:text-accent"><WhatsappLogo size={24} /></a>
+            )}
           </div>
         </div>
         <nav aria-label="Pie" className="flex flex-col gap-2 text-sm font-semibold">
@@ -37,8 +40,7 @@ export function Footer() {
         </nav>
         <address className="flex flex-col gap-2 text-sm not-italic text-muted-2">
           <a href={`mailto:${s.email}`} className="hover:text-accent">{s.email}</a>
-          <a href={`tel:${s.phone.replace(/\s/g, "")}`} className="hover:text-accent">{s.phone}</a>
-          <span>{s.address}</span>
+          <a href={`https://wa.me/${s.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 hover:text-accent"><WhatsappLogo size={18} />WhatsApp</a>          <span>{s.address}</span>
         </address>
       </div>
       <p className="mx-auto max-w-350 px-5 pb-8 text-xs text-muted md:px-12">
