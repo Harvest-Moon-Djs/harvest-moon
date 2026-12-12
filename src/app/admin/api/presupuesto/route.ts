@@ -47,6 +47,7 @@ type QuoteKind = keyof typeof THEMES;
 
 type QuoteTier = {
   name: string;
+  description: string;
   originalPriceCents: number;
   totalPriceCents: number;
   visibleItems: string[];
@@ -72,6 +73,7 @@ type QuoteInput = {
 type QuoteSubmission = Omit<QuoteInput, "tiers"> & {
   tiers: {
     name: string;
+    description: string;
     discountPercent: number;
     discountCents: number;
     lineItems: QuoteLineItem[];
@@ -129,6 +131,8 @@ function isQuoteInput(value: unknown): value is QuoteSubmission {
         !isRecord(tier) ||
         typeof tier.name !== "string" ||
         tier.name.length > 70 ||
+        typeof tier.description !== "string" ||
+        tier.description.length > 200 ||
         !isPercent(tier.discountPercent) ||
         typeof tier.discountCents !== "number" ||
         !Number.isSafeInteger(tier.discountCents) ||
@@ -313,14 +317,18 @@ function generateQuotePdf(quote: QuoteInput) {
 
       doc.font("ArchivoBlack").fontSize(18);
       const titleHeight = doc.heightOfString(tier.name, { width: titleWidth });
+      doc.font("Helvetica").fontSize(10);
+      const descriptionHeight = tier.description
+        ? doc.heightOfString(tier.description, { width: titleWidth }) + 6
+        : 0;
       doc.font("Helvetica").fontSize(9.5);
       const featureHeights = tier.visibleItems.map(
         (item) => doc.heightOfString(item, { width: textWidth - 14, lineGap: 2 }) + 5,
       );
       const featureHeight = featureHeights.reduce((total, height) => total + height, 0);
-      const rowHeight = Math.max(184, titleHeight + 66 + (tier.visibleItems.length ? featureHeight + 14 : 0));
+      const rowHeight = Math.max(184, titleHeight + descriptionHeight + 66 + (tier.visibleItems.length ? featureHeight + 14 : 0));
 
-      return { imageWidth, textX, textWidth, priceWidth, titleWidth, titleHeight, featureHeights, rowHeight };
+      return { imageWidth, textX, textWidth, priceWidth, titleWidth, titleHeight, descriptionHeight, featureHeights, rowHeight };
     }
 
     doc.rect(0, 0, pageWidth, pageHeight).fill("#ffffff");
@@ -392,7 +400,7 @@ function generateQuotePdf(quote: QuoteInput) {
       const dimensions = tierDimensions(tier);
       ensureSpace(dimensions.rowHeight + 25);
 
-      const { imageWidth, textX, textWidth, priceWidth, titleWidth, titleHeight, featureHeights, rowHeight } = dimensions;
+      const { imageWidth, textX, textWidth, priceWidth, titleWidth, titleHeight, descriptionHeight, featureHeights, rowHeight } = dimensions;
       const tierPhoto = tierPhotos[index % tierPhotos.length];
       drawCroppedImage(tierPhoto, MARGIN, cursorY, imageWidth, rowHeight);
       doc.rect(MARGIN, cursorY, imageWidth, rowHeight).lineWidth(0.7).stroke(BORDER);
@@ -425,8 +433,13 @@ function generateQuotePdf(quote: QuoteInput) {
           .lineTo(priceRight, cursorY + 44).lineWidth(0.7).stroke("#77728f");
       }
 
+      if (tier.description) {
+        doc.font("Helvetica").fontSize(10).fillColor(INK)
+          .text(tier.description, textX, cursorY + 23 + titleHeight + 4, { width: titleWidth });
+      }
+
       if (tier.visibleItems.length) {
-        let featureY = cursorY + 23 + titleHeight + 13;
+        let featureY = cursorY + 23 + titleHeight + descriptionHeight + 13;
         doc.font("Helvetica-Bold").fontSize(7).fillColor("#77728f")
           .text("INCLUYE", textX, featureY, { characterSpacing: 1.1, lineBreak: false });
         featureY += 14;
@@ -574,6 +587,7 @@ export async function POST(request: Request) {
       ...input,
       tiers: input.tiers.map((tier) => ({
         name: tier.name,
+        description: tier.description.trim(),
         originalPriceCents: tier.lineItems.reduce((total, item) => total + item.priceCents, 0),
         totalPriceCents: applyDiscount(
           tier.lineItems.reduce((total, item) => total + item.priceCents, 0),

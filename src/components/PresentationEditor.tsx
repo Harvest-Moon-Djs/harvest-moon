@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowCounterClockwise, Plus, Trash } from "@phosphor-icons/react/dist/ssr";
 import {
   LIMITS,
   MAX_BLOCKS,
@@ -17,8 +18,9 @@ type Drafts = Record<PresentationTemplate, PresentationPage[]>;
 const fieldClass =
   "w-full border border-line bg-night-2 px-4 py-3 text-paper placeholder:text-muted focus:border-accent focus:outline-none transition-colors";
 const labelClass = "mb-2 block text-sm font-semibold";
-const sectionClass = "border border-line bg-night-2/60 p-5 md:p-7";
-const linkButton = "text-sm font-semibold text-muted-2 underline underline-offset-4 hover:text-paper";
+const headingClass = "text-xl font-bold tracking-tight";
+const quietButton =
+  "inline-flex h-10 items-center gap-2 px-2 text-sm font-semibold text-muted-2 transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-accent";
 const MAX_PHOTO_SIDE = 2000;
 const TEMPLATE_KEYS = Object.keys(PRESENTATION_TEMPLATES) as PresentationTemplate[];
 
@@ -180,20 +182,26 @@ export function PresentationEditor({
     }
   }
 
+  function resetTemplate() {
+    if (window.confirm(`Se perderán los cambios de ${PRESENTATION_TEMPLATES[template].label} y volverán los textos y fotos originales. ¿Continuar?`)) {
+      setPages(() => defaultPages(template));
+    }
+  }
+
   // Group the picker by the first folder under /media ("pages", "blog", "artistas"…).
   const photoGroups = Map.groupBy(sitePhotos, (photo) => photo.split("/")[2]);
 
   return (
-    <form onSubmit={generatePdf} className="grid gap-8">
-      <fieldset className={sectionClass}>
+    <form onSubmit={generatePdf} className="grid gap-8 [color-scheme:dark]">
+      <fieldset className="flex flex-wrap items-center gap-x-5 gap-y-3">
         <legend className="sr-only">Plantilla</legend>
-        <p className="text-sm font-bold uppercase tracking-[0.16em] text-accent">Plantilla</p>
-        <div className="mt-5 flex flex-wrap gap-3">
+        <span aria-hidden="true" className="text-sm font-semibold">Plantilla</span>
+        <div className="flex">
           {TEMPLATE_KEYS.map((key) => (
             <label
               key={key}
-              className={`cursor-pointer border px-5 py-3 font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-accent ${
-                key === template ? "border-accent text-paper" : "border-line text-muted-2 hover:text-paper"
+              className={`-ml-px first:ml-0 flex h-11 cursor-pointer items-center border px-5 font-semibold transition-colors has-focus-visible:z-10 has-focus-visible:outline-2 has-focus-visible:outline-accent ${
+                key === template ? "z-10 border-accent bg-accent text-night" : "border-line text-muted-2 hover:text-paper"
               }`}
             >
               <input
@@ -206,14 +214,14 @@ export function PresentationEditor({
               />
               {PRESENTATION_TEMPLATES[key].label}
               {unsaved.includes(key) && (
-                <span className="ml-2 text-accent" title="Sin guardar">
+                <span className="ml-2" title="Sin guardar">
                   •<span className="sr-only"> (sin guardar)</span>
                 </span>
               )}
             </label>
           ))}
         </div>
-        <p className="mt-3 text-sm text-muted">Cada plantilla tiene sus propios textos y fotos, y se guarda por separado.</p>
+        <p className="text-sm text-muted">Cada plantilla tiene sus propios textos y fotos, y se guarda por separado.</p>
       </fieldset>
 
       {pages.map((page, pageIndex) => {
@@ -221,24 +229,32 @@ export function PresentationEditor({
         const defaultPhoto = templateDefaults[pageIndex].photo;
         // Preview the photo's shape on the page: full cover, half-page cover band, or header band.
         const aspect = !isCover ? "aspect-[595/240]" : cover === "half" ? "aspect-[595/390]" : "aspect-[595/842]";
+        const headingId = `page-title-${pageIndex}`;
         return (
-          <section key={`${template}-${pageIndex}`} className={sectionClass}>
-            <p className="text-sm font-bold uppercase tracking-[0.16em] text-accent">
-              {String(pageIndex + 1).padStart(2, "0")} · {PRESENTATION_PAGE_NAMES[pageIndex]}
-            </p>
+          <section
+            key={`${template}-${pageIndex}`}
+            className="border border-line bg-night-2/60"
+            aria-labelledby={headingId}
+          >
+            <h2 id={headingId} className={`${headingClass} border-b border-accent/25 bg-accent/10 px-5 py-4 md:px-7`}>
+              <span className="text-accent">{PRESENTATION_PAGE_NAMES[pageIndex]}</span>
+              {!isCover && page.section.trim() && (
+                <span className="font-normal text-muted-2"> · {page.section.trim()}</span>
+              )}
+            </h2>
 
-            <div className="mt-6 grid gap-6 md:grid-cols-[240px_1fr]">
-              <div>
+            <div className="grid gap-6 p-5 md:grid-cols-[240px_1fr] md:gap-8 md:p-7">
+              <div className="md:sticky md:top-24 md:self-start">
                 {/* eslint-disable-next-line @next/next/no-img-element -- uploaded photos come from an authenticated route */}
                 <img
                   src={photoSrc(page.photo)}
                   alt={`Foto de ${PRESENTATION_PAGE_NAMES[pageIndex].toLowerCase()}`}
-                  className={`w-full border border-line object-cover ${aspect} ${uploadingPage === pageIndex ? "opacity-40" : ""}`}
+                  className={`w-full border border-line object-cover transition-opacity ${aspect} ${uploadingPage === pageIndex ? "opacity-40" : ""}`}
                 />
-                <div className="mt-3 grid gap-2">
+                <div className={`mt-3 grid gap-2 ${canSave ? "grid-cols-2" : ""}`}>
                   {canSave && (
                     <label
-                      className={`btn btn-ghost w-full justify-center ${
+                      className={`btn btn-ghost h-10 w-full px-3 text-sm has-focus-visible:outline-2 has-focus-visible:outline-accent ${
                         uploadingPage === null ? "cursor-pointer" : "pointer-events-none opacity-50"
                       }`}
                     >
@@ -255,12 +271,13 @@ export function PresentationEditor({
                       />
                     </label>
                   )}
-                  <button type="button" onClick={() => setPickerFor(pageIndex)} className="btn btn-ghost w-full justify-center">
-                    Elegir de la web
+                  <button type="button" onClick={() => setPickerFor(pageIndex)} className="btn btn-ghost h-10 w-full px-3 text-sm">
+                    De la web
                   </button>
                 </div>
                 {page.photo !== defaultPhoto && (
-                  <button type="button" onClick={() => updatePage(pageIndex, { photo: defaultPhoto })} className={`${linkButton} mt-3`}>
+                  <button type="button" onClick={() => updatePage(pageIndex, { photo: defaultPhoto })} className={`${quietButton} mt-1 -ml-2`}>
+                    <ArrowCounterClockwise size={16} aria-hidden="true" />
                     Usar foto original
                   </button>
                 )}
@@ -281,12 +298,13 @@ export function PresentationEditor({
                     </div>
                   )}
                   <div className={isCover ? "md:col-span-2" : ""}>
-                    <label htmlFor={`eyebrow-${pageIndex}`} className={labelClass}>Antetítulo</label>
+                    <label htmlFor={`eyebrow-${pageIndex}`} className={labelClass}>
+                      Antetítulo <span className="font-normal text-muted">Opcional</span>
+                    </label>
                     <input
                       id={`eyebrow-${pageIndex}`}
                       value={page.eyebrow}
                       maxLength={LIMITS.eyebrow}
-                      placeholder="Opcional"
                       onChange={(change) => updatePage(pageIndex, { eyebrow: change.target.value })}
                       className={fieldClass}
                     />
@@ -294,11 +312,28 @@ export function PresentationEditor({
                 </div>
 
                 {page.blocks.map((block, blockIndex) => (
-                  <div key={blockIndex} className="grid gap-3 border-t border-line pt-5">
+                  <div
+                    key={blockIndex}
+                    role="group"
+                    aria-label={`Bloque ${blockIndex + 1}`}
+                    className="grid gap-3 border-t border-line pt-5"
+                  >
                     <div>
-                      <label htmlFor={`title-${pageIndex}-${blockIndex}`} className={labelClass}>
-                        {blockIndex === 0 ? "Título" : "Subtítulo"}
-                      </label>
+                      <div className="mb-2 flex items-end justify-between gap-4">
+                        <label htmlFor={`title-${pageIndex}-${blockIndex}`} className="text-sm font-semibold">
+                          {blockIndex === 0 ? "Título" : "Subtítulo"}
+                        </label>
+                        {page.blocks.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => updatePage(pageIndex, { blocks: page.blocks.filter((_, i) => i !== blockIndex) })}
+                            className={`${quietButton} -my-2 -mr-2`}
+                          >
+                            <Trash size={16} aria-hidden="true" />
+                            Quitar bloque
+                          </button>
+                        )}
+                      </div>
                       <input
                         id={`title-${pageIndex}-${blockIndex}`}
                         value={block.title}
@@ -308,26 +343,18 @@ export function PresentationEditor({
                       />
                     </div>
                     <div>
-                      <label htmlFor={`text-${pageIndex}-${blockIndex}`} className={labelClass}>Texto</label>
+                      <label htmlFor={`text-${pageIndex}-${blockIndex}`} className={labelClass}>
+                        Texto <span className="font-normal text-muted">Opcional</span>
+                      </label>
                       <textarea
                         id={`text-${pageIndex}-${blockIndex}`}
                         value={block.text}
                         maxLength={LIMITS.text}
                         rows={5}
-                        placeholder="Opcional"
                         onChange={(change) => updateBlock(pageIndex, blockIndex, "text", change.target.value)}
-                        className={fieldClass}
+                        className={`${fieldClass} min-h-28 leading-relaxed [field-sizing:content]`}
                       />
                     </div>
-                    {page.blocks.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => updatePage(pageIndex, { blocks: page.blocks.filter((_, i) => i !== blockIndex) })}
-                        className={`${linkButton} justify-self-start`}
-                      >
-                        Quitar este bloque
-                      </button>
-                    )}
                   </div>
                 ))}
 
@@ -335,8 +362,9 @@ export function PresentationEditor({
                   <button
                     type="button"
                     onClick={() => updatePage(pageIndex, { blocks: [...page.blocks, { title: "", text: "" }] })}
-                    className="btn btn-ghost justify-self-start"
+                    className="flex h-12 w-full items-center justify-center gap-2 border border-dashed border-white/25 text-sm font-semibold text-muted-2 transition-colors hover:border-accent hover:text-paper focus-visible:outline-2 focus-visible:outline-accent"
                   >
+                    <Plus size={16} weight="bold" aria-hidden="true" />
                     Añadir bloque
                   </button>
                 )}
@@ -346,16 +374,6 @@ export function PresentationEditor({
         );
       })}
 
-      {error && (
-        <p role="alert" className="border border-red-400 px-5 py-4 text-sm leading-relaxed text-red-300">
-          {error}
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="border border-accent/60 px-5 py-4 text-sm leading-relaxed text-paper">
-          {notice}
-        </p>
-      )}
       {!canSave && (
         <p className="border border-accent/50 bg-night-2 p-5 text-sm leading-relaxed text-muted-2">
           Para guardar cambios y subir fotos, conecta un almacenamiento Vercel Blob privado al proyecto y añade{" "}
@@ -363,23 +381,53 @@ export function PresentationEditor({
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-4">
-        <button type="submit" disabled={isGenerating} className="btn btn-accent disabled:cursor-wait disabled:opacity-60">
-          {isGenerating ? "Generando PDF…" : "Descargar presentación"}
-        </button>
-        {canSave && (
-          <button
-            type="button"
-            onClick={save}
-            disabled={isSaving || !isDirty}
-            className="btn btn-ghost disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {isSaving ? "Guardando…" : isDirty ? "Guardar cambios" : "Guardado"}
-          </button>
+      <div className="sticky bottom-0 z-10 -mx-5 grid gap-3 border-t border-accent/40 bg-night px-5 py-4 md:mx-0 md:px-0">
+        {error && (
+          <p role="alert" className="border border-red-400 px-4 py-3 text-sm leading-relaxed text-red-300">
+            {error}
+          </p>
         )}
-        <button type="button" onClick={() => setPages(() => defaultPages(template))} className={linkButton}>
-          Volver a los textos y fotos originales
-        </button>
+        {notice && (
+          <p role="status" className="border border-accent/60 px-4 py-3 text-sm leading-relaxed text-paper">
+            {notice}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {canSave && (
+              <p className="text-sm text-muted-2">
+                {isDirty ? (
+                  <span className="font-semibold text-paper">Cambios sin guardar</span>
+                ) : (
+                  "Todo guardado"
+                )}
+              </p>
+            )}
+            <button type="button" onClick={resetTemplate} className={`${quietButton} -ml-2`}>
+              <ArrowCounterClockwise size={16} aria-hidden="true" />
+              Restaurar originales
+            </button>
+          </div>
+          <div className="grid w-full grid-cols-2 gap-3 sm:flex sm:w-auto">
+            {canSave && (
+              <button
+                type="button"
+                onClick={save}
+                disabled={isSaving || !isDirty}
+                className="btn btn-ghost px-4 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isSaving ? "Guardando…" : <>Guardar<span className="hidden sm:inline">&nbsp;cambios</span></>}
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={isGenerating}
+              className={`btn btn-accent px-4 disabled:cursor-wait disabled:opacity-60 ${canSave ? "" : "col-span-2"}`}
+            >
+              {isGenerating ? "Generando PDF…" : <>Descargar<span className="hidden sm:inline">&nbsp;presentación</span></>}
+            </button>
+          </div>
+        </div>
       </div>
 
       <dialog
@@ -397,7 +445,7 @@ export function PresentationEditor({
         {pickerFor !== null &&
           [...photoGroups].map(([group, photos]) => (
             <div key={group} className="mt-6">
-              <p className="text-sm font-bold uppercase tracking-[0.16em] text-accent">{group}</p>
+              <h3 className="text-sm font-semibold capitalize text-muted-2">{group}</h3>
               <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                 {photos.map((photo) => (
                   <button

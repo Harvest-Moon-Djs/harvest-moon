@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Plus, Trash } from "@phosphor-icons/react/dist/ssr";
 
 type Company = {
   name: string;
@@ -21,6 +22,7 @@ type EventDetails = {
 type QuoteTier = {
   id: number;
   name: string;
+  description: string;
   discount: string;
   discountType: "percent" | "amount";
   lineItems: QuoteLineItem[];
@@ -35,8 +37,12 @@ type QuoteLineItem = {
 
 const fieldClass =
   "w-full border border-line bg-night-2 px-4 py-3 text-paper placeholder:text-muted focus:border-accent focus:outline-none transition-colors";
+const numberClass = `${fieldClass} tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none`;
 const labelClass = "mb-2 block text-sm font-semibold";
 const sectionClass = "border border-line bg-night-2/60 p-5 md:p-7";
+const headingClass = "text-xl font-bold tracking-tight";
+const iconButton =
+  "inline-flex size-10 items-center justify-center text-muted-2 transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-accent";
 const MAX_TIERS = 12;
 const MAX_LINE_ITEMS = 20;
 const MAX_LINE_ITEM_PRICE_CENTS = 10_000_000_000;
@@ -68,11 +74,65 @@ function applyDiscount(cents: number, percent: number, discountCents: number) {
   return Math.max(0, Math.round((cents * (100 - percent)) / 100) - discountCents);
 }
 
+function tierHasContent(tier: QuoteTier) {
+  return Boolean(
+    tier.name.trim() || tier.description.trim() || tier.lineItems.some((item) => item.description.trim() || item.price),
+  );
+}
+
 function tierTotals(tier: QuoteTier) {
   const original = tier.lineItems.reduce((total, item) => total + priceInCents(item.price), 0);
   const { discountPercent, discountCents } = tierDiscount(tier);
   return { original, total: applyDiscount(original, discountPercent, discountCents) };
 }
+
+// ponytail: placeholder per-item prices, replace when the real breakdown arrives.
+const BASE_TIERS = [
+  {
+    name: "Pack Básico",
+    description: "Todo lo necesario para una fiesta pequeña.",
+    lineItems: [
+      ["DJ", "400"],
+      ["Sonido: 2 altavoces + 1 subwoofer", "350"],
+      ["Luces: barra en trípode con 1 efecto óptico + 2 par LED", "175"],
+      ["Máquina de humo", "70"],
+    ],
+  },
+  {
+    name: "Pack Plus",
+    description: "El doble de graves, cabina DJ y más luces.",
+    lineItems: [
+      ["DJ", "400"],
+      ["Cabina de DJ", "80"],
+      ["Sonido: 2 altavoces JBL o RCF + 2 subwoofer", "400"],
+      ["Luces: 1 barra con 2 efectos ópticos + 4 par LED", "150"],
+    ],
+  },
+  {
+    name: "Pack Plus +",
+    description: "Todo el evento cubierto y pista con el doble de luces.",
+    lineItems: [
+      ["DJ", "400"],
+      ["Cabina de DJ", "80"],
+      ["Sonido: 2 altavoces JBL o RCF + 2 subwoofer", "400"],
+      ["Luces: 2 barras con 4 efectos ópticos + 8 par LED", "250"],
+      ["Ceremonia: 2 altavoces potenciados + micrófonos inalámbricos", "200"],
+    ],
+  },
+  {
+    name: "Pack Plus ++",
+    description: "Nuestro pack más espectacular. Robótica y pantalla 64\".",
+    lineItems: [
+      ["DJ", "400"],
+      ["Cabina DJ con pantalla de 64\"", "200"],
+      ["Sonido: 2 altavoces JBL o RCF + 2 subwoofer", "400"],
+      ["Luces: Truss en arco de 6m con 2 cabezas móviles + 2 cabezales LED", "300"],
+      ["Luces robóticas DMX", "200"],
+      ["Máquina de humo", "70"],
+      ["Ceremonia: 2 altavoces potenciados + micrófono inalámbrico", "180"],
+    ],
+  },
+];
 
 function safeFilename(value: string) {
   return value
@@ -94,7 +154,7 @@ export function QuoteEditor({ company }: { company: Company }) {
     schedule: "",
   });
   const [tiers, setTiers] = useState<QuoteTier[]>([
-    { id: 1, name: "", discount: "", discountType: "percent", lineItems: [{ id: 1, description: "", price: "", hidden: false }] },
+    { id: 1, name: "", description: "", discount: "", discountType: "percent", lineItems: [{ id: 1, description: "", price: "", hidden: false }] },
   ]);
   const [terms, setTerms] = useState("");
   const [error, setError] = useState("");
@@ -194,12 +254,40 @@ export function QuoteEditor({ company }: { company: Company }) {
 
     setTiers((current) => [
       ...current,
-      { id: nextTierId.current++, name: "", discount: "", discountType: "percent", lineItems },
+      { id: nextTierId.current++, name: "", description: "", discount: "", discountType: "percent", lineItems },
     ]);
     setIsTierCopyDialogOpen(false);
   }
 
+  function fillBase() {
+    if (
+      tiers.some(tierHasContent) &&
+      !window.confirm("Se reemplazarán las opciones actuales por los 4 packs base. ¿Continuar?")
+    ) {
+      return;
+    }
+    setTiers(
+      BASE_TIERS.map((tier) => ({
+        id: nextTierId.current++,
+        name: tier.name,
+        description: tier.description,
+        discount: "",
+        discountType: "percent",
+        lineItems: tier.lineItems.map(([description, price]) => ({
+          id: nextLineItemId.current++,
+          description,
+          price,
+          hidden: false,
+        })),
+      })),
+    );
+  }
+
   function removeTier(id: number) {
+    const tier = tiers.find((candidate) => candidate.id === id);
+    if (tier && tierHasContent(tier) && !window.confirm(`¿Eliminar «${tier.name.trim() || "esta opción"}» y sus conceptos?`)) {
+      return;
+    }
     setTiers((current) => current.filter((tier) => tier.id !== id));
   }
 
@@ -217,6 +305,7 @@ export function QuoteEditor({ company }: { company: Company }) {
           guests: Number(event.guests),
           tiers: tiers.map((tier) => ({
             name: tier.name,
+            description: tier.description,
             ...tierDiscount(tier),
             lineItems: tier.lineItems.map((item) => ({
               description: item.description,
@@ -275,9 +364,9 @@ export function QuoteEditor({ company }: { company: Company }) {
   const previousTierItemCount = previousTier?.lineItems.length ?? 0;
 
   return (
-    <form onSubmit={generatePdf} className="grid gap-8">
-      <section className={sectionClass}>
-        <p className="text-sm font-bold uppercase tracking-[0.16em] text-accent">01 · Evento</p>
+    <form onSubmit={generatePdf} className="grid gap-8 [color-scheme:dark]">
+      <section className={sectionClass} aria-labelledby="quote-event-title">
+        <h2 id="quote-event-title" className={headingClass}>Evento</h2>
         <div className="mt-6 grid gap-5 md:grid-cols-2">
           <div>
             <label htmlFor="quote-kind" className={labelClass}>Tipo de evento</label>
@@ -298,6 +387,7 @@ export function QuoteEditor({ company }: { company: Company }) {
               value={event.client}
               onChange={(change) => updateEvent("client", change.target.value)}
               autoComplete="name"
+              placeholder="Nombre de la pareja o empresa"
               maxLength={150}
               className={fieldClass}
             />
@@ -318,6 +408,7 @@ export function QuoteEditor({ company }: { company: Company }) {
               id="quote-place"
               value={event.place}
               onChange={(change) => updateEvent("place", change.target.value)}
+              placeholder="Finca, salón o ciudad"
               maxLength={200}
               className={fieldClass}
             />
@@ -332,7 +423,8 @@ export function QuoteEditor({ company }: { company: Company }) {
               step={1}
               value={event.guests}
               onChange={(change) => updateEvent("guests", change.target.value)}
-              className={fieldClass}
+              placeholder="Por ejemplo, 120"
+              className={numberClass}
             />
           </div>
           <div>
@@ -349,182 +441,236 @@ export function QuoteEditor({ company }: { company: Company }) {
         </div>
       </section>
 
-      <section className={sectionClass}>
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-[0.16em] text-accent">02 · Opciones</p>
-            <p className="mt-2 text-sm text-muted-2">
-              Añade los conceptos y su precio. El total de cada opción se calcula automáticamente.
+      <section aria-labelledby="quote-tiers-title">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="max-w-[62ch]">
+            <h2 id="quote-tiers-title" className={headingClass}>
+              Opciones <span className="ml-1 text-base font-normal text-muted tabular-nums">{tiers.length} / {MAX_TIERS}</span>
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-2">
+              El PDF muestra los conceptos visibles y el total de cada opción, nunca los precios individuales. Los
+              conceptos ocultos siguen sumando al total.
             </p>
           </div>
-          <p className="text-sm text-muted">{tiers.length} / {MAX_TIERS}</p>
+          <button type="button" onClick={fillBase} className="btn btn-ghost h-10 px-4 text-sm">
+            Rellenar con base
+          </button>
         </div>
 
         <div className="mt-6 grid gap-5">
-          {tiers.map((tier, index) => (
-            <fieldset key={tier.id} className="border border-line p-4 md:p-5">
-              <legend className="px-2 font-bold">Opción {index + 1}</legend>
-              <div className="grid gap-5">
-                <div className="md:max-w-xl">
-                  <label htmlFor={`tier-name-${tier.id}`} className={labelClass}>Nombre del nivel</label>
-                  <input
-                    id={`tier-name-${tier.id}`}
-                    value={tier.name}
-                    onChange={(change) => updateTier(tier.id, "name", change.target.value)}
-                    placeholder="Por ejemplo, Esencial"
-                    maxLength={70}
-                    className={fieldClass}
-                  />
+          {tiers.map((tier, index) => {
+            const { original, total } = tierTotals(tier);
+            const tierLabel = tier.name.trim() || `Opción ${index + 1}`;
+            return (
+              <div
+                key={tier.id}
+                role="group"
+                aria-labelledby={`tier-title-${tier.id}`}
+                className="border border-line bg-night-2/60"
+              >
+                <div className="flex items-center justify-between gap-4 border-b border-accent/25 bg-accent/10 py-3 pl-5 pr-3 md:pl-7">
+                  <h3 id={`tier-title-${tier.id}`} className="truncate text-lg font-bold">
+                    <span className="text-accent tabular-nums">{index + 1}.</span> {tierLabel}
+                  </h3>
+                  {tiers.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeTier(tier.id)}
+                      className="inline-flex h-10 items-center gap-2 px-3 text-sm font-semibold text-muted-2 transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-accent"
+                    >
+                      <Trash size={16} aria-hidden="true" />
+                      Eliminar opción
+                    </button>
+                  )}
                 </div>
-                <div>
-                  <p className={labelClass}>Conceptos y precios</p>
-                  <div className="grid gap-3">
-                    {tier.lineItems.map((item, lineIndex) => (
-                      <div key={item.id} className="grid gap-3 md:grid-cols-[1fr_170px_auto_auto] md:items-center">
-                        <div>
-                          <label htmlFor={`tier-item-description-${item.id}`} className="sr-only">
-                            Concepto {lineIndex + 1} de la opción {index + 1}
-                          </label>
-                          <input
-                            id={`tier-item-description-${item.id}`}
-                            value={item.description}
-                            onChange={(change) =>
-                              updateLineItem(tier.id, item.id, "description", change.target.value)
-                            }
-                            placeholder="Por ejemplo, DJ"
-                            maxLength={200}
-                            className={fieldClass}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor={`tier-item-price-${item.id}`} className="sr-only">
-                            Precio en euros del concepto {lineIndex + 1} de la opción {index + 1}
-                          </label>
-                          <input
-                            id={`tier-item-price-${item.id}`}
-                            type="number"
-                            min={0}
-                            max={MAX_LINE_ITEM_PRICE_CENTS / 100}
-                            step="0.01"
-                            value={item.price}
-                            onChange={(change) =>
-                              updateLineItem(tier.id, item.id, "price", change.target.value)
-                            }
-                            placeholder="Precio (€)"
-                            className={fieldClass}
-                          />
-                        </div>
-                        <label
-                          htmlFor={`tier-item-hidden-${item.id}`}
-                          className="flex items-center gap-2 text-sm text-muted-2"
-                        >
-                          <input
-                            id={`tier-item-hidden-${item.id}`}
-                            type="checkbox"
-                            checked={item.hidden}
-                            onChange={(change) =>
-                              updateLineItem(tier.id, item.id, "hidden", change.target.checked)
-                            }
-                            className="size-4 accent-accent"
-                          />
-                          Ocultar
-                        </label>
-                        {tier.lineItems.length > 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => removeLineItem(tier.id, item.id)}
-                            className="justify-self-start text-sm font-semibold text-muted-2 underline underline-offset-4 hover:text-paper md:px-2"
-                            aria-label={`Eliminar concepto ${lineIndex + 1} de la opción ${index + 1}`}
-                          >
-                            Eliminar
-                          </button>
-                        ) : (
-                          <span aria-hidden="true" className="hidden md:block md:w-16" />
-                        )}
-                      </div>
-                    ))}
+
+                <div className="grid gap-6 p-5 md:p-7">
+                  <div className="grid gap-5 md:grid-cols-[2fr_3fr]">
+                    <div>
+                      <label htmlFor={`tier-name-${tier.id}`} className={labelClass}>Nombre</label>
+                      <input
+                        id={`tier-name-${tier.id}`}
+                        value={tier.name}
+                        onChange={(change) => updateTier(tier.id, "name", change.target.value)}
+                        placeholder="Por ejemplo, Pack Básico"
+                        maxLength={70}
+                        className={fieldClass}
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor={`tier-description-${tier.id}`} className={labelClass}>Descripción</label>
+                      <input
+                        id={`tier-description-${tier.id}`}
+                        value={tier.description}
+                        onChange={(change) => updateTier(tier.id, "description", change.target.value)}
+                        placeholder="Por ejemplo, Todo lo necesario para una fiesta pequeña."
+                        maxLength={200}
+                        className={fieldClass}
+                      />
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => addLineItem(tier.id)}
-                    disabled={tier.lineItems.length >= MAX_LINE_ITEMS}
-                    className="btn btn-ghost mt-3 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    + Añadir concepto
-                  </button>
-                  <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
-                    <div className="flex items-center gap-3">
-                      <label htmlFor={`tier-discount-${tier.id}`} className="text-sm font-semibold">
+
+                  <div>
+                    <div
+                      aria-hidden="true"
+                      className="mb-2 hidden gap-3 text-sm font-semibold md:grid md:grid-cols-[1fr_9.5rem_auto_2.5rem]"
+                    >
+                      <span>Concepto</span>
+                      <span>Precio</span>
+                      <span className="w-34" />
+                      <span />
+                    </div>
+                    <p className="mb-2 text-sm font-semibold md:hidden">Conceptos</p>
+                    <div className="grid gap-4 md:gap-2">
+                      {tier.lineItems.map((item, lineIndex) => (
+                        <div
+                          key={item.id}
+                          className={`grid grid-cols-[1fr_auto_auto] items-center gap-2 md:grid-cols-[1fr_9.5rem_auto_2.5rem] md:gap-3 ${
+                            item.hidden ? "opacity-60" : ""
+                          }`}
+                        >
+                          <div className="col-span-3 md:col-span-1">
+                            <label htmlFor={`tier-item-description-${item.id}`} className="sr-only">
+                              Concepto {lineIndex + 1} de {tierLabel}
+                            </label>
+                            <input
+                              id={`tier-item-description-${item.id}`}
+                              value={item.description}
+                              onChange={(change) =>
+                                updateLineItem(tier.id, item.id, "description", change.target.value)
+                              }
+                              placeholder="Por ejemplo, DJ"
+                              maxLength={200}
+                              className={fieldClass}
+                            />
+                          </div>
+                          <div className="relative">
+                            <label htmlFor={`tier-item-price-${item.id}`} className="sr-only">
+                              Precio en euros del concepto {lineIndex + 1} de {tierLabel}
+                            </label>
+                            <input
+                              id={`tier-item-price-${item.id}`}
+                              type="number"
+                              min={0}
+                              max={MAX_LINE_ITEM_PRICE_CENTS / 100}
+                              step="0.01"
+                              inputMode="decimal"
+                              value={item.price}
+                              onChange={(change) =>
+                                updateLineItem(tier.id, item.id, "price", change.target.value)
+                              }
+                              placeholder="0"
+                              className={`${numberClass} pr-9 text-right`}
+                            />
+                            <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-muted">
+                              €
+                            </span>
+                          </div>
+                          <label
+                            htmlFor={`tier-item-hidden-${item.id}`}
+                            className="flex h-12 cursor-pointer items-center gap-2 px-1 text-sm text-muted-2 hover:text-paper md:w-34"
+                          >
+                            <input
+                              id={`tier-item-hidden-${item.id}`}
+                              type="checkbox"
+                              checked={item.hidden}
+                              onChange={(change) =>
+                                updateLineItem(tier.id, item.id, "hidden", change.target.checked)
+                              }
+                              className="size-4 accent-accent"
+                            />
+                            <span>Ocultar<span className="hidden md:inline"> en PDF</span></span>
+                          </label>
+                          {tier.lineItems.length > 1 ? (
+                            <button
+                              type="button"
+                              onClick={() => removeLineItem(tier.id, item.id)}
+                              className={`${iconButton} justify-self-end`}
+                              aria-label={`Eliminar concepto ${lineIndex + 1} de ${tierLabel}`}
+                              title="Eliminar concepto"
+                            >
+                              <Trash size={18} aria-hidden="true" />
+                            </button>
+                          ) : (
+                            <span aria-hidden="true" className="hidden md:block" />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => addLineItem(tier.id)}
+                      disabled={tier.lineItems.length >= MAX_LINE_ITEMS}
+                      className="mt-3 inline-flex h-10 items-center gap-2 text-sm font-semibold text-accent transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:text-muted"
+                    >
+                      <Plus size={16} weight="bold" aria-hidden="true" />
+                      {tier.lineItems.length >= MAX_LINE_ITEMS
+                        ? `Máximo ${MAX_LINE_ITEMS} conceptos`
+                        : "Añadir concepto"}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-end justify-between gap-4 border-t border-line pt-5">
+                    <div>
+                      <label htmlFor={`tier-discount-${tier.id}`} className={labelClass}>
                         Descuento sobre el total
                       </label>
-                      <input
-                        id={`tier-discount-${tier.id}`}
-                        type="number"
-                        min={0}
-                        max={tier.discountType === "percent" ? 100 : MAX_LINE_ITEM_PRICE_CENTS / 100}
-                        step="0.01"
-                        value={tier.discount}
-                        onChange={(change) => updateTier(tier.id, "discount", change.target.value)}
-                        placeholder="0"
-                        className={`${fieldClass} w-28`}
-                      />
-                      <label htmlFor={`tier-discount-type-${tier.id}`} className="sr-only">
-                        Tipo de descuento de la opción {index + 1}
-                      </label>
-                      <select
-                        id={`tier-discount-type-${tier.id}`}
-                        value={tier.discountType}
-                        onChange={(change) =>
-                          updateTier(tier.id, "discountType", change.target.value as QuoteTier["discountType"])
-                        }
-                        className={`${fieldClass} w-20`}
-                      >
-                        <option value="percent">%</option>
-                        <option value="amount">€</option>
-                      </select>
+                      <div className="flex">
+                        <div className="w-20 shrink-0">
+                          <input
+                            id={`tier-discount-${tier.id}`}
+                            type="number"
+                            min={0}
+                            max={tier.discountType === "percent" ? 100 : MAX_LINE_ITEM_PRICE_CENTS / 100}
+                            step="0.01"
+                            inputMode="decimal"
+                            value={tier.discount}
+                            onChange={(change) => updateTier(tier.id, "discount", change.target.value)}
+                            placeholder="0"
+                            className={numberClass}
+                          />
+                        </div>
+                        <div role="group" aria-label={`Tipo de descuento de ${tierLabel}`} className="flex">
+                          {(["percent", "amount"] as const).map((type) => (
+                            <button
+                              key={type}
+                              type="button"
+                              aria-pressed={tier.discountType === type && Number(tier.discount) > 0}
+                              onClick={() => updateTier(tier.id, "discountType", type)}
+                              className="-ml-px w-12 border border-line font-semibold text-muted-2 transition-colors hover:text-paper focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-accent aria-pressed:border-accent aria-pressed:bg-accent aria-pressed:text-night"
+                            >
+                              {type === "percent" ? "%" : "€"}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-                    <p className="text-sm font-semibold text-paper" aria-live="polite">
-                      Total de la opción:{" "}
-                      {(() => {
-                        const { original, total } = tierTotals(tier);
-                        return (
-                          <>
-                            {total < original && (
-                              <s className="mr-2 font-normal text-muted">
-                                {currencyFormatter.format(original / 100)}
-                              </s>
-                            )}
-                            {currencyFormatter.format(total / 100)}
-                          </>
-                        );
-                      })()}
-                    </p>
+                    <div className="text-right" aria-live="polite">
+                      <p className="text-sm text-muted-2">Total de la opción</p>
+                      <p className="mt-1 text-2xl font-bold tracking-tight text-accent tabular-nums">
+                        {total < original && (
+                          <s className="mr-3 text-base font-normal text-muted">
+                            {currencyFormatter.format(original / 100)}
+                          </s>
+                        )}
+                        {currencyFormatter.format(total / 100)}
+                      </p>
+                    </div>
                   </div>
-                  <p className="mt-2 text-xs text-muted">
-                    Máximo {MAX_LINE_ITEMS} conceptos por opción. El PDF muestra los conceptos visibles y el total, nunca los precios individuales. Los conceptos ocultos siguen contando en el total. Si hay descuento, el PDF muestra el precio original tachado.
-                  </p>
                 </div>
               </div>
-              {tiers.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => removeTier(tier.id)}
-                  className="mt-4 text-sm font-semibold text-muted-2 underline underline-offset-4 hover:text-paper"
-                >
-                  Eliminar opción
-                </button>
-              )}
-            </fieldset>
-          ))}
+            );
+          })}
         </div>
 
         <button
           type="button"
           onClick={requestAddTier}
           disabled={tiers.length >= MAX_TIERS}
-          className="btn btn-ghost mt-5 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-5 flex h-14 w-full items-center justify-center gap-2 border border-dashed border-white/25 font-semibold text-muted-2 transition-colors hover:border-accent hover:text-paper focus-visible:outline-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-50"
         >
-          + Añadir opción
+          <Plus size={18} weight="bold" aria-hidden="true" />
+          {tiers.length >= MAX_TIERS ? `Máximo ${MAX_TIERS} opciones` : "Añadir opción"}
         </button>
       </section>
 
@@ -569,43 +715,45 @@ export function QuoteEditor({ company }: { company: Company }) {
         </div>
       </dialog>
 
-      <section className={sectionClass}>
-        <p className="text-sm font-bold uppercase tracking-[0.16em] text-accent">03 · Condiciones</p>
-        <label htmlFor="quote-terms" className={`${labelClass} mt-6`}>
+      <section className={sectionClass} aria-labelledby="quote-terms-title">
+        <h2 id="quote-terms-title" className={headingClass}>
+          Condiciones <span className="ml-1 text-base font-normal text-muted">Opcional</span>
+        </h2>
+        <label htmlFor="quote-terms" className={`${labelClass} mt-5`}>
           Validez, forma de pago, desplazamiento u otras condiciones
         </label>
         <textarea
           id="quote-terms"
           value={terms}
           onChange={(change) => setTerms(change.target.value)}
-          placeholder={"Opcional. Escribe aquí las condiciones que quieras incluir.\nEjemplo: Validez de la propuesta: 15 días\nEjemplo: Forma de pago: a concretar\nEjemplo: Desplazamiento: incluido en Barcelona"}
-          rows={5}
+          placeholder={"Validez de la propuesta: 15 días\nForma de pago: a concretar\nDesplazamiento: incluido en Barcelona"}
+          rows={4}
           maxLength={4000}
-          className={fieldClass}
+          className={`${fieldClass} min-h-32 [field-sizing:content]`}
         />
+        <p className="mt-5 text-xs leading-relaxed text-muted">
+          Al final del PDF se incluyen los datos de empresa: {company.name} · {company.address} · {company.email} ·{" "}
+          {company.phone}. Los precios se muestran en EUR tal como los indiques, sin desglose de IVA.
+        </p>
       </section>
 
-      <section className={sectionClass}>
-        <p className="text-sm font-bold uppercase tracking-[0.16em] text-accent">04 · Datos de empresa</p>
-        <div className="mt-5 grid gap-1 text-sm leading-relaxed text-muted-2">
-          <p className="font-bold text-paper">{company.name}</p>
-          <p>{company.address}</p>
-          <p>{company.email} · {company.phone}</p>
+      <div className="sticky bottom-0 z-10 -mx-5 grid gap-3 border-t border-accent/40 bg-night px-5 py-4 md:mx-0 md:px-0">
+        {error && (
+          <p role="alert" className="border border-red-400 px-4 py-3 text-sm leading-relaxed text-red-300">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <p className="text-sm text-muted-2">
+            {event.client.trim() ? <span className="font-semibold text-paper">{event.client.trim()}</span> : "Sin cliente"}
+            {" · "}
+            {tiers.length} {tiers.length === 1 ? "opción" : "opciones"}
+          </p>
+          <button type="submit" disabled={isGenerating} className="btn btn-accent disabled:cursor-wait disabled:opacity-60">
+            {isGenerating ? "Generando PDF…" : "Generar y descargar PDF"}
+          </button>
         </div>
-        <p className="mt-4 text-xs leading-relaxed text-muted">
-          Estos datos se incluyen al final del PDF. Los precios se muestran en EUR tal como los indiques, sin desglose de IVA.
-        </p>
-      </section>
-
-      {error && (
-        <p role="alert" className="border border-red-400 px-5 py-4 text-sm leading-relaxed text-red-300">
-          {error}
-        </p>
-      )}
-
-      <button type="submit" disabled={isGenerating} className="btn btn-accent justify-self-start disabled:cursor-wait disabled:opacity-60">
-        {isGenerating ? "Generando PDF…" : "Generar y descargar PDF"}
-      </button>
+      </div>
     </form>
   );
 }
